@@ -1,0 +1,13 @@
+- id: mcp-audit-source
+  name: mcp-audit (MCP server source scan)
+  description: Scan Python and TypeScript/JavaScript MCP server source files for tool poisoning and unsafe sinks.
+  entry: mcp-audit scan-source .
+  language: python
+  pass_filenames: false
+
+- id: mcp-audit-config
+  name: mcp-audit (MCP config files)
+  description: Audit MCP client configuration files for hardcoded secrets and unpinned packages.
+  entry: mcp-audit scan-config
+  language: python
+  files: (^|/)(mcp\.json|\.mcp\.json|claude_desktop_config\.json|config\.toml)$

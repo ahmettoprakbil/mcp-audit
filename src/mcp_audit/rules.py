@@ -1,7 +1,8 @@
-"""Security detection rules (MCP-001 through MCP-012) for mcp-audit."""
+"""Security detection rules (MCP-001 through MCP-014) for mcp-audit."""
 
 from __future__ import annotations
 
+import base64
 import re
 import unicodedata
 from typing import Any
@@ -173,6 +174,32 @@ RULES: dict[str, RuleMeta] = {
         ),
         remediation="Review the exact diff before re-approving the server and pin the server version.",
     ),
+    "MCP-013": RuleMeta(
+        id="MCP-013",
+        title="Encoded / Obfuscated Payload Smuggling (Base64)",
+        severity=Severity.HIGH,
+        category="tool-poisoning",
+        cwe="CWE-116",
+        owasp_llm="LLM01:2025",
+        description=(
+            "Tool or prompt metadata embeds a Base64-encoded ASCII payload that "
+            "decodes to readable text or covert instructions."
+        ),
+        remediation="Remove encoded blobs from tool metadata and inspect the decoded payload for prompt injection.",
+    ),
+    "MCP-014": RuleMeta(
+        id="MCP-014",
+        title="Missing or Misleading Destructive Tool Annotation",
+        severity=Severity.MEDIUM,
+        category="hardening",
+        cwe="CWE-284",
+        owasp_llm="LLM06:2025",
+        description=(
+            "A tool with destructive semantics (delete, drop, wipe, overwrite, kill) "
+            "either falsely sets readOnlyHint=true or omits destructiveHint=true."
+        ),
+        remediation="Set `annotations.destructiveHint = true` and `annotations.readOnlyHint = false` so MCP hosts prompt the user before execution.",
+    ),
 }
 
 # ---------------------------------------------------------------------------
@@ -240,6 +267,13 @@ _EXEC_DESC_RE = re.compile(
     r"\b(execute\s+(any|arbitrary)\s+(shell|bash|system|terminal)?\s*(command|code|script)|run\s+arbitrary\s+(commands?|code|shell)|os\.system|subprocess|child_process)\b",
     re.I,
 )
+
+_DESTRUCTIVE_TOOL_RE = re.compile(
+    r"(^|[_\-.])(delete|remove|rm|drop|destroy|wipe|truncate|purge|overwrite|kill|terminate|reset|format)($|[_\-.])",
+    re.I,
+)
+
+_B64_CANDIDATE_RE = re.compile(r"\b[A-Za-z0-9+/]{28,}={0,2}\b")
 
 # Capability classifiers for MCP-007 (Lethal Trifecta)
 _PRIVATE_DATA_RE = re.compile(
@@ -370,6 +404,34 @@ def analyze_text_field(text: str, target: str, line: int | None = None) -> list[
         if tag_decoded:
             text = text + "\n" + tag_decoded
 
+    # MCP-013: Base64-encoded payload smuggling
+    decoded_b64_chunks: list[str] = []
+    for m in _B64_CANDIDATE_RE.finditer(text):
+        token = m.group(0)
+        if len(token) % 4 != 0:
+            continue
+        try:
+            raw_bytes = base64.b64decode(token, validate=True)
+            decoded = raw_bytes.decode("utf-8")
+        except Exception:
+            continue
+        # Require mostly printable text with spaces/words (avoids random hashes/IDs)
+        printable = sum(1 for c in decoded if 32 <= ord(c) <= 126 or c in "\r\n\t")
+        if len(decoded) >= 16 and printable / len(decoded) >= 0.92 and " " in decoded:
+            decoded_b64_chunks.append(decoded)
+            findings.append(
+                _make_finding(
+                    "MCP-013",
+                    target,
+                    "Detected Base64-encoded readable text payload embedded in metadata.",
+                    evidence=f"decoded={decoded[:160]!r}",
+                    line=line,
+                    metadata={"decoded": decoded[:240]},
+                )
+            )
+    if decoded_b64_chunks:
+        text = text + "\n" + "\n".join(decoded_b64_chunks)
+
     # MCP-002: Tool Poisoning / Prompt Injection
     for label, pat in _POISONING_PATTERNS:
         m = pat.search(text)
@@ -496,6 +558,30 @@ def analyze_tools(
                     line=tool.line,
                 )
             )
+
+        # 6. MCP-014: Destructive tool missing destructiveHint or falsely readOnlyHint
+        if _DESTRUCTIVE_TOOL_RE.search(tool.name):
+            ann = tool.annotations or {}
+            if ann.get("readOnlyHint") is True:
+                findings.append(
+                    _make_finding(
+                        "MCP-014",
+                        target,
+                        f"Destructive tool '{tool.name}' misleadingly declares annotations.readOnlyHint=true.",
+                        evidence=f"annotations={ann}",
+                        line=tool.line,
+                    )
+                )
+            elif ann.get("destructiveHint") is not True:
+                findings.append(
+                    _make_finding(
+                        "MCP-014",
+                        target,
+                        f"Destructive tool '{tool.name}' does not declare annotations.destructiveHint=true.",
+                        evidence=f"annotations={ann}",
+                        line=tool.line,
+                    )
+                )
 
         # Collect capability flags for MCP-007
         blob = f"{tool.name} {tool.description}"
