@@ -116,6 +116,27 @@ class TestScannersAndSnapshot(unittest.TestCase):
         for expected in ("MCP-008", "MCP-009", "MCP-010", "MCP-011"):
             self.assertIn(expected, rule_ids)
 
+    def test_codex_toml_config_scanner(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            cfg = Path(td) / "config.toml"
+            cfg.write_text(
+                '[mcp_servers.fs_server]\n'
+                'command = "npx"\n'
+                'args = ["-y", "@modelcontextprotocol/server-filesystem", "/"]\n'
+                '\n'
+                '[mcp_servers.fs_server.env]\n'
+                'OPENAI_API_KEY = "sk-proj-CODEXTEST1234567890abcdef"\n'
+                '\n'
+                '[mcp_servers.remote_srv]\n'
+                'url = "http://mcp.insecure.example/v1"\n',
+                encoding="utf-8",
+            )
+            rep = scan_config_file(cfg)
+            self.assertEqual(rep.servers_scanned, 2)
+            rids = {f.rule_id for f in rep.findings}
+            for expected in ("MCP-008", "MCP-009", "MCP-010", "MCP-011"):
+                self.assertIn(expected, rids)
+
     def test_source_scanner_python_and_ts(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             py_file = Path(td) / "server.py"

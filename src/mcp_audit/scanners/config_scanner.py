@@ -9,6 +9,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+try:
+    import tomllib  # Python 3.11+
+except ImportError:  # pragma: no cover
+    tomllib = None  # type: ignore[assignment]
+
 from ..models import Finding, PromptDef, ResourceDef, ScanReport, ToolDef
 from ..rules import _make_finding, analyze_tools, scan_secrets_in_text
 
@@ -32,6 +37,8 @@ def discover_local_configs() -> list[Path]:
         home / ".claude" / "settings.json",
         cwd / ".mcp.json",
         cwd / ".vscode" / "mcp.json",
+        home / ".codex" / "config.toml",
+        cwd / ".codex" / "config.toml",
         home / ".codeium" / "windsurf" / "mcp_config.json",
         appdata / "Claude" / "claude_desktop_config.json",
         home / "Library" / "Application Support" / "Claude" / "claude_desktop_config.json",
@@ -159,13 +166,67 @@ def _check_url(server_name: str, url: str) -> list[Finding]:
     return findings
 
 
+def _parse_toml_fallback(raw: str) -> dict[str, Any]:
+    """Minimal zero-dependency fallback TOML parser for [mcp_servers.<name>] on Python 3.10."""
+    servers: dict[str, dict[str, Any]] = {}
+    current_srv: str | None = None
+    current_sub: str | None = None
+    for line in raw.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        sec = re.match(r"^\[mcp_servers\.([A-Za-z0-9_\-\"']+)(?:\.(env|http_headers|headers))?\]$", s)
+        if sec:
+            current_srv = sec.group(1).strip("\"'")
+            current_sub = sec.group(2)
+            servers.setdefault(current_srv, {})
+            if current_sub:
+                key = "headers" if current_sub == "http_headers" else current_sub
+                servers[current_srv].setdefault(key, {})
+            continue
+        if s.startswith("["):
+            current_srv = None
+            current_sub = None
+            continue
+        if current_srv and "=" in s:
+            k, v = s.split("=", 1)
+            k = k.strip().strip("\"'")
+            v = v.strip()
+            if v.startswith("[") and v.endswith("]"):
+                parsed_val: Any = [x.strip().strip("\"'") for x in v[1:-1].split(",") if x.strip()]
+            else:
+                parsed_val = v.strip("\"'")
+            if current_sub:
+                key = "headers" if current_sub == "http_headers" else current_sub
+                servers[current_srv][key][k] = parsed_val
+            else:
+                servers[current_srv][k] = parsed_val
+    return {"mcp_servers": servers}
+
+
+def _load_config_data(p: Path) -> Any:
+    raw = p.read_text(encoding="utf-8")
+    if p.suffix.lower() == ".toml":
+        if tomllib is not None:
+            data = tomllib.loads(raw)
+        else:
+            data = _parse_toml_fallback(raw)
+        # Normalize Codex http_headers -> headers for uniform secret scanning
+        mcp_srvs = data.get("mcp_servers")
+        if isinstance(mcp_srvs, dict):
+            for cfg in mcp_srvs.values():
+                if isinstance(cfg, dict) and isinstance(cfg.get("http_headers"), dict):
+                    cfg.setdefault("headers", {}).update(cfg["http_headers"])
+        return data
+    return json.loads(raw)
+
+
 def scan_config_file(path: str | Path) -> ScanReport:
-    """Audit an MCP client config JSON file (Cursor, Claude, VS Code, Windsurf)."""
+    """Audit an MCP client config JSON or TOML file (Cursor, Claude, VS Code, Windsurf, Codex)."""
     p = Path(path)
     report = ScanReport(target=str(p), mode="config")
     try:
-        raw = p.read_text(encoding="utf-8")
-        data = json.loads(raw)
+        data = _load_config_data(p)
     except Exception as exc:
         report.errors.append(f"Failed to parse config {p}: {exc}")
         return report
