@@ -1,0 +1,25 @@
+name: Bug Report
+description: Report a bug, crash, or false positive/negative in mcp-audit
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug or false positive/negative clearly.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal Reproduction
+      description: Command run and sample MCP schema/config (redact secrets!).
+      render: bash
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Environment
+      placeholder: "Python 3.12, Windows/Linux/macOS, mcp-audit 0.1.0"

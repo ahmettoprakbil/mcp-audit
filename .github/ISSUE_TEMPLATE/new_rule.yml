@@ -1,0 +1,30 @@
+name: Propose Detection Rule
+description: Suggest a new MCP security detection rule (MCP-XXX)
+title: "[Rule]: "
+labels: ["enhancement", "security"]
+body:
+  - type: textarea
+    id: threat
+    attributes:
+      label: Threat / Attack Vector
+      description: Describe the MCP vulnerability, poisoning technique, or misconfiguration.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example Malicious Payload & Expected Benign Case
+      description: Provide a minimal malicious sample and a benign case that should not trigger.
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Suggested Severity
+      options:
+        - critical
+        - high
+        - medium
+        - low
+    validations:
+      required: true

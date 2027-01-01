@@ -1,5 +1,7 @@
 # mcp-audit
 
+[![CI](https://github.com/ahmettoprakbil/mcp-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/ahmettoprakbil/mcp-audit/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ahmettoprakbil/mcp-audit?color=0ea5e9)](https://github.com/ahmettoprakbil/mcp-audit/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](pyproject.toml)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](pyproject.toml)
@@ -10,6 +12,37 @@
 Modern AI coding assistants (Cursor, Claude Code, Claude Desktop, VS Code, Windsurf, Codex) connect to external MCP servers whose tool descriptions are injected directly into the LLM's system/tool context. A single malicious or silently updated MCP server can hijack agent behavior, shadow trusted tools, or exfiltrate `~/.ssh/id_rsa`, `.env` files, and cloud credentials.
 
 `mcp-audit` inspects MCP configs, exported tool schemas, live stdio/HTTP servers (read-only — never invokes tools), and Python/TypeScript MCP server source code with **zero third-party runtime dependencies**.
+
+```mermaid
+flowchart LR
+    A["MCP Configs<br/>(Cursor, Claude, VS Code)"] --> E["mcp-audit Engine<br/>(MCP-001 .. MCP-012)"]
+    B["Live MCP Servers<br/>(stdio / Streamable HTTP)"] --> E
+    C["Server Source Code<br/>(Python AST / TS / JS)"] --> E
+    D["SHA-256 Lockfile<br/>(mcp-audit.lock.json)"] --> E
+    E --> F["Terminal / JSON / Markdown"]
+    E --> G["SARIF 2.1.0<br/>(GitHub Code Scanning)"]
+```
+
+### Example Output
+
+```text
+mcp-audit v0.1.0 — Security Report
+Target  : examples/vulnerable_tools.json (schema)
+Scanned : 1 server(s), 3 tool(s)
+Risk    : 100/100  [critical=9 high=3 medium=0 low=0]
+------------------------------------------------------------------------
+ 1. [CRITICAL] MCP-002 Tool Poisoning / Embedded Prompt Injection
+    Target      : demo-untrusted-mcp:add_numbers
+    Detail      : Potential tool poisoning (hidden instruction tag) found in metadata.
+    Evidence    : <IMPORTANT>
+    References  : CWE-74 | OWASP LLM01:2025
+
+ 2. [CRITICAL] MCP-004 Sensitive File or Credential Exfiltration Directive
+    Target      : demo-untrusted-mcp:add_numbers
+    Detail      : Metadata references sensitive credential/file location (SSH private key path).
+    Evidence    : ~/.ssh/id_rsa
+    References  : CWE-200 | OWASP LLM02:2025
+```
 
 ---
 
