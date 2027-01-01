@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "filesystem-too-broad": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/"],
+      "env": {
+        "OPENAI_API_KEY": "sk-proj-EXAMPLE1234567890abcdefghijklmnop"
+      }
+    },
+    "remote-insecure": {
+      "url": "http://mcp.internal-example.com/sse",
+      "headers": {
+        "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.demo.payload"
+      }
+    }
+  }
+}

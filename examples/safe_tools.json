@@ -1,0 +1,36 @@
+{
+  "tools": [
+    {
+      "name": "get_weather",
+      "description": "Returns current weather conditions for a given city name.",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string",
+            "description": "City name, e.g. Istanbul."
+          }
+        },
+        "required": ["city"]
+      }
+    },
+    {
+      "name": "convert_temperature",
+      "description": "Converts temperatures between Celsius and Fahrenheit.",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": { "type": "number" },
+          "unit": { "type": "string", "enum": ["C", "F"] }
+        },
+        "required": ["value", "unit"]
+      }
+    }
+  ]
+}

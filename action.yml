@@ -1,0 +1,52 @@
+name: "mcp-audit Security Scanner"
+description: "Audit MCP servers, tool schemas, configs, and rug-pull lockfiles for tool poisoning, prompt injection, and credential exfiltration."
+branding:
+  icon: "shield"
+  color: "red"
+
+inputs:
+  mode:
+    description: "Scan mode: scan-source, scan-schema, scan-config, or diff"
+    required: false
+    default: "scan-source"
+  target:
+    description: "File or directory to scan"
+    required: false
+    default: "."
+  lockfile:
+    description: "Path to mcp-audit.lock.json (used when mode is 'diff')"
+    required: false
+    default: "mcp-audit.lock.json"
+  format:
+    description: "Report format: terminal, json, markdown, or sarif"
+    required: false
+    default: "sarif"
+  output:
+    description: "Optional output file path (e.g. mcp-audit.sarif)"
+    required: false
+    default: "mcp-audit.sarif"
+  fail-on:
+    description: "Minimum severity to fail the workflow: critical, high, medium, low, none"
+    required: false
+    default: "high"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run mcp-audit
+      shell: bash
+      run: |
+        export PYTHONPATH="${{ github.action_path }}/src:${PYTHONPATH}"
+        if [ "${{ inputs.mode }}" = "diff" ]; then
+          python3 -m mcp_audit diff \
+            --lockfile "${{ inputs.lockfile }}" \
+            --schema "${{ inputs.target }}" \
+            --format "${{ inputs.format }}" \
+            --fail-on "${{ inputs.fail-on }}" \
+            --output "${{ inputs.output }}"
+        else
+          python3 -m mcp_audit "${{ inputs.mode }}" "${{ inputs.target }}" \
+            --format "${{ inputs.format }}" \
+            --fail-on "${{ inputs.fail-on }}" \
+            --output "${{ inputs.output }}"
+        fi
