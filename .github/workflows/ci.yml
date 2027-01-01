@@ -52,7 +52,7 @@ jobs:
             --format sarif --output mcp-audit.sarif --fail-on high
       - name: Upload SARIF to GitHub Code Scanning
         if: always()
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         continue-on-error: true
         with:
           sarif_file: mcp-audit.sarif

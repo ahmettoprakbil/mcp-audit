@@ -46,16 +46,43 @@ def _merge_reports(reports: list[ScanReport], label: str, mode: str) -> ScanRepo
     return merged
 
 
+def _load_policy(policy_path: str | None) -> dict[str, object]:
+    p = Path(policy_path) if policy_path else Path(".mcp-audit.json")
+    if not p.is_file():
+        return {}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _apply_policy(report: ScanReport, policy: dict[str, object]) -> None:
+    ignore_rules = {str(r).upper() for r in (policy.get("ignore_rules") or [])}  # type: ignore[union-attr]
+    ignore_targets = {str(t) for t in (policy.get("ignore_targets") or [])}  # type: ignore[union-attr]
+    if not ignore_rules and not ignore_targets:
+        return
+    report.findings = [
+        f
+        for f in report.findings
+        if f.rule_id.upper() not in ignore_rules
+        and not any(pat in f.target for pat in ignore_targets)
+    ]
+
+
 def _emit(report: ScanReport, args: argparse.Namespace) -> int:
+    policy = _load_policy(getattr(args, "policy", None))
+    _apply_policy(report, policy)
     rendered = render_report(report, fmt=args.format, no_color=args.no_color)
     if args.output:
         Path(args.output).write_text(rendered + "\n", encoding="utf-8")
     else:
         print(rendered)
 
-    if args.fail_on == "none":
+    fail_on = args.fail_on or str(policy.get("fail_on") or "high")
+    if fail_on == "none":
         return 0
-    threshold = Severity(args.fail_on)
+    threshold = Severity(fail_on)
     return 1 if report.has_findings_at_or_above(threshold) else 0
 
 
@@ -91,8 +118,12 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument(
         "--fail-on",
         choices=("critical", "high", "medium", "low", "none"),
-        default="high",
-        help="Exit with code 1 if findings at or above this severity exist (default: high).",
+        default=None,
+        help="Exit with code 1 if findings at or above this severity exist (default: high or policy).",
+    )
+    common.add_argument(
+        "--policy",
+        help="Path to .mcp-audit.json policy file (auto-loaded from cwd if present).",
     )
     common.add_argument("--output", "-o", help="Write report to a file instead of stdout.")
     common.add_argument("--no-color", action="store_true", help="Disable ANSI colors.")

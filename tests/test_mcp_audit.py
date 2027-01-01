@@ -259,6 +259,32 @@ class TestScannersAndSnapshot(unittest.TestCase):
         rc_pass = main(["scan-schema", str(ROOT / "examples" / "safe_tools.json"), "--format", "json", "--output", os.devnull])
         self.assertEqual(rc_pass, 0)
 
+        # Policy file suppression test
+        with tempfile.TemporaryDirectory() as td:
+            pol = Path(td) / ".mcp-audit.json"
+            pol.write_text(
+                json.dumps(
+                    {
+                        "ignore_rules": ["MCP-002", "MCP-003", "MCP-004", "MCP-005", "MCP-006", "MCP-007"],
+                        "fail_on": "high",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            rc_suppressed = main(
+                [
+                    "scan-schema",
+                    str(ROOT / "examples" / "vulnerable_tools.json"),
+                    "--policy",
+                    str(pol),
+                    "--format",
+                    "json",
+                    "--output",
+                    os.devnull,
+                ]
+            )
+            self.assertEqual(rc_suppressed, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

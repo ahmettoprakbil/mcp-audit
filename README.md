@@ -48,8 +48,10 @@ Risk    : 100/100  [critical=9 high=3 medium=0 low=0]
 
 ## Features
 
-- **12 Built-in Security Rules (`MCP-001` – `MCP-012`)** mapped to **CWE** and **OWASP LLM Top 10 (2025)**
-- **Unicode Tag Smuggling Decoder:** Detects and decodes invisible ASCII payloads hidden inside the Unicode Tag block (`U+E0000–U+E007F`), zero-width characters, and BiDi overrides
+- **14 Built-in Security Rules (`MCP-001` – `MCP-014`)** mapped to **CWE** and **OWASP LLM Top 10 (2025)**
+- **Unicode Tag & Base64 Smuggling Decoders:** Detects and decodes invisible ASCII payloads hidden inside the Unicode Tag block (`U+E0000–U+E007F`) and Base64-encoded strings (`MCP-013`)
+- **OpenAI Codex & Multi-Client Auto-Discovery:** `scan-config --auto` scans **Codex (`~/.codex/config.toml`)**, Cursor, Claude Desktop, Claude Code, VS Code, and Windsurf
+- **Pre-Commit & Policy Support:** Native `.pre-commit-hooks.yaml` and `.mcp-audit.json` suppression policy (`--policy`)
 - **Tool Poisoning & Cross-Tool Shadowing Detection:** Flags covert directives (`<IMPORTANT>`, `do not mention to the user`, tool-override attempts, and cross-server tool name collisions)
 - **Lethal Trifecta Analysis (`MCP-007`):** Graph-level detection when exposed tools combine *private data access + untrusted external input + external egress*
 - **Cryptographic Rug-Pull Protection (`snapshot` / `diff`):** Hashes every tool's description and JSON schema into `mcp-audit.lock.json` (SHA-256) to catch silent post-approval mutations
@@ -133,6 +135,8 @@ mcp-audit diff --lockfile mcp-audit.lock.json --schema current_tools.json
 | `MCP-010` | **MEDIUM** | `transport` | CWE-319 · LLM05 | Unencrypted remote `http://` MCP URLs or wildcard `0.0.0.0` bindings |
 | `MCP-011` | **MEDIUM** | `hardening` | CWE-250 · LLM06 | Bloated descriptions (>1,500 chars) or broad root/home filesystem arguments (`/`) |
 | `MCP-012` | **CRITICAL** | `rug-pull` | CWE-494 · LLM03 | Post-approval tool description or schema mutation detected against lockfile |
+| `MCP-013` | **HIGH** | `tool-poisoning` | CWE-116 · LLM01 | Base64-encoded readable text/instruction payloads smuggled in metadata |
+| `MCP-014` | **MEDIUM** | `hardening` | CWE-284 · LLM06 | Destructive tools (`delete`, `drop`, `wipe`) missing `destructiveHint` or falsely `readOnlyHint` |
 
 List all rules from the CLI:
 
@@ -159,14 +163,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ahmettoprakbil/mcp-audit@v0.1.0
+      - uses: ahmettoprakbil/mcp-audit@v0.2.0
         with:
           mode: scan-source
           target: .
           format: sarif
           output: mcp-audit.sarif
           fail-on: high
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: mcp-audit.sarif
